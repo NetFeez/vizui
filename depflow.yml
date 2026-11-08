@@ -1,0 +1,37 @@
+# Depflow Configuration File
+# You can use the Red Hat extension for JSON schema validation in VSCode: "$schema: .depflow/schema.json"
+
+# Path to the JSON Schema describing the configuration. Used by editors and tools to provide validation, autocompletion and other features.
+$schema: .depflow/schema.json
+
+# Output directory for built files. Can be relative or absolute. Defaults to "dist".
+outDir: dist
+# Path to the tsconfig.json file. Can be relative or absolute. Defaults to "tsconfig.json".
+tsconfig: null
+# Path to the importmap.json file. Can be relative or absolute. Defaults to "importmap.json".
+importmap: null
+# Named build actions. Each action runs a pipeline of run, extract and transform steps.
+actions:
+  clean:
+    - run:
+        - rm -rf dist
+        - rm -f output.log
+  build:
+    - run:
+        - npx dep run clean
+        - npx tsc
+# Mapping of dependency names to their resolution targets (local file or CDN). Paths are resolved relative to this folder.
+resolver: {}
+# Git dependencies to clone and build, each an object with a name and a repo.
+dependencies:
+  - name: NetFeez/common
+    repo: https://github.com/NetFeez/common.git
+    tag: 6cfb686
+    builder:
+      - extract:
+          src/events/*.ts:
+            to: src/events
+            map: src/events
+    resolver: {}
+# NPM dependencies to install and build, each an object with a name and a version.
+npmDependencies: []
