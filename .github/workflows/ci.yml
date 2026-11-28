@@ -36,13 +36,6 @@ jobs:
           node-version: '24'
           cache: npm
 
-      - name: Report toolchain
-        run: |
-          node --version
-          npm --version
-          npx tsc --version
-          npm ls depflow --depth=0
-
       - name: Install npm dependencies
         run: npm ci
 
@@ -50,6 +43,13 @@ jobs:
       # A fresh checkout cannot typecheck without this step.
       - name: Install depflow dependencies
         run: npx dep install
+
+      - name: Report toolchain
+        run: |
+          node --version
+          npm --version
+          npx tsc --version
+          npm ls depflow --depth=0
 
       - name: Typecheck
         run: npx tsc --noEmit
