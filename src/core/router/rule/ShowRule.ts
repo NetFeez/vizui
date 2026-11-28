@@ -19,6 +19,7 @@ import Element from '../../element/Element.js';
 import View from '../../component/View.js';
 
 import Rule from './Rule.js';
+import type LayoutRule from './LayoutRule.js';
 
 export class ShowRule<C extends ShowRule.Content = ShowRule.Content> extends Rule<C> {
     public [RULE.SHOW] = true;
@@ -26,6 +27,9 @@ export class ShowRule<C extends ShowRule.Content = ShowRule.Content> extends Rul
 
     /** The declarative loader declared with `load`, typed with the view data of the route. **/
     protected vLoader: ShowRule.Loader<ShowRule.DataOf<C>> | null = null;
+
+    /** The layout chain declared with `layout`, or null to follow the router chain. **/
+    protected vLayouts: ShowRule.LayoutSpec | null = null;
 
     /**
      * Creates a show route.
@@ -40,6 +44,9 @@ export class ShowRule<C extends ShowRule.Content = ShowRule.Content> extends Rul
     /** The declarative loader declared with `.load(...)` when present. **/
     public get loader(): ShowRule.Loader<ShowRule.DataOf<C>> | null { return this.vLoader; }
 
+    /** The layout chain declared with `.layout(...)`, or null when it follows the router chain. **/
+    public get layouts(): ShowRule.LayoutSpec | null { return this.vLayouts; }
+
     /**
      * Declares a loader for this route. When present it wins over `View.load`.
      * The loader return type is inferred from the data painted by the view of the route.
@@ -48,6 +55,20 @@ export class ShowRule<C extends ShowRule.Content = ShowRule.Content> extends Rul
      */
     public load(loader: ShowRule.Loader<ShowRule.DataOf<C>>): this {
         this.vLoader = loader;
+        return this;
+    }
+
+    /**
+     * Declares the layouts this route mounts into. The router keeps the mounting
+     * responsibility: the chain is declared here and consumed by the layout manager.
+     * An empty array mounts the view directly in the router outlet.
+     * @param source - A single layout, or the layout chain in mount order.
+     * @returns This route, for chaining.
+     */
+    public layout(source: LayoutRule.Content): this;
+    public layout(sources: readonly LayoutRule.Content[]): this;
+    public layout(source: LayoutRule.Content | readonly LayoutRule.Content[]): this {
+        this.vLayouts = Array.isArray(source) ? [...source] : [source];
         return this;
     }
 
@@ -86,6 +107,9 @@ export namespace ShowRule {
     export type ContentObject = View | Element;
     /** The content kinds a show route accepts: views, element trees or lazy factories. **/
     export type Content = ContentObject | (() => ContentObject | Promise<ContentObject>);
+
+    /** The layout sources a route can declare, in mount order; empty mounts directly in the outlet. **/
+    export type LayoutSpec = readonly LayoutRule.Content[];
 
     /** The data painted by the view of a show route, inferred from the view's
      * `render` signature or, failing that, its `RenderData` type argument. **/

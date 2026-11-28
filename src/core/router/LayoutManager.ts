@@ -9,6 +9,7 @@ import Element from '../element/Element.js';
 import Component from '../component/Component.js';
 
 import type { Renderer } from './Renderer.js';
+import type ShowRule from './rule/ShowRule.js';
 import LayoutRule from './rule/LayoutRule.js';
 
 export class LayoutManager {
@@ -36,7 +37,7 @@ export class LayoutManager {
      * @returns The matching layouts, outermost first.
      */
     public match(path: string): LayoutRule[] {
-        return path ? this.vLayouts.filter((layout) => layout.test(path)) : [];
+        return path ? this.vLayouts.filter((layout) => layout.covers(path)) : [];
     }
 
     /**
@@ -47,6 +48,7 @@ export class LayoutManager {
      * @param anchor - The element to mount into when no layout is active.
      * @param renderer - The renderer used to mount and unmount layouts.
      * @param fallback - The outlet used when a torn-down level has no parent.
+     * @param override - The chain declared by the matched rule, when present.
      * @returns The outlet the matched view must mount into.
      */
     public async sync(
@@ -54,8 +56,9 @@ export class LayoutManager {
         anchor: Element,
         renderer: Renderer,
         fallback: Element,
+        override?: ShowRule.LayoutSpec | null,
     ): Promise<Element> {
-        const chain = this.match(path);
+        const chain = this.chainFor(path, override);
         if (chain.length === 0 && this.vChain.length === 0) return anchor;
 
         const common = this.commonDepth(this.vChain, chain);
@@ -67,16 +70,36 @@ export class LayoutManager {
         let target = anchor;
         if (common > 0) {
             const mounted = this.vChain[common - 1];
-            target = renderer.layout(mounted.component, mounted.outlet, mounted.route.outletSelector);
+            target = renderer.layout(mounted.component, mounted.outlet, mounted.outletSelector);
         }
         for (let index = common; index < chain.length; index++) {
-            const layoutRoute = chain[index];
-            const component = await layoutRoute.resolve();
+            const layout = chain[index];
+            const component = await LayoutRule.resolveContent(layout.content);
             const parent = target;
-            this.vChain.push({ route: layoutRoute, component, outlet: parent });
-            target = renderer.layout(component, parent, layoutRoute.outletSelector);
+            this.vChain.push({ key: layout.key, outletSelector: layout.outletSelector, component, outlet: parent });
+            target = renderer.layout(component, parent, layout.outletSelector);
         }
         return target;
+    }
+
+    /**
+     * Resolves the chain required by a navigation: the rule declaration when
+     * present, otherwise the layouts matching the path.
+     * @param path - The navigation path.
+     * @param override - The chain declared by the matched rule, when present.
+     * @returns The chain levels, outermost first.
+     */
+    protected chainFor(path: string, override?: ShowRule.LayoutSpec | null): LayoutManager.Chain[] {
+        if (override) return override.map((content) => ({
+            key: content,
+            content,
+            outletSelector: LayoutRule.outletOf(content),
+        }));
+        return this.match(path).map((route) => ({
+            key: route,
+            content: route.content,
+            outletSelector: route.outletSelector,
+        }));
     }
 
     /**
@@ -97,16 +120,27 @@ export class LayoutManager {
      * @param next - The chain required by the navigation.
      * @returns The number of shared leading levels.
      */
-    protected commonDepth(previous: LayoutManager.MountedLayout[], next: LayoutRule[]): number {
+    protected commonDepth(previous: LayoutManager.MountedLayout[], next: LayoutManager.Chain[]): number {
         let depth = 0;
-        while (depth < previous.length && depth < next.length && previous[depth].route === next[depth]) depth++;
+        while (depth < previous.length && depth < next.length && previous[depth].key === next[depth].key) depth++;
         return depth;
     }
 }
 
 export namespace LayoutManager {
+    /** A chain level required by a navigation. **/
+    export interface Chain {
+        /** The stable identity used to preserve a mounted level across navigations. **/
+        key: LayoutRule | LayoutRule.Content;
+        /** The layout source to resolve when the level is mounted. **/
+        content: LayoutRule.Content;
+        /** The nested outlet declared by the layout, when present. **/
+        outletSelector?: string | Element | Component;
+    }
+
     export interface MountedLayout {
-        route: LayoutRule;
+        key: LayoutRule | LayoutRule.Content;
+        outletSelector?: string | Element | Component;
         component: Component<any>;
         outlet: Element;
     }
