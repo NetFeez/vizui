@@ -8,7 +8,7 @@
     "deps": "npm install && npx dep install",
     "dev": "npx tsc --watch",
     "build": "npx dep run build",
-    "clean": "npx dep run clean",
+    "clean": "npx dep run clean"
   },
   "keywords": [
     "Vizui",
@@ -26,7 +26,6 @@
   "files": [
     "dist/",
     ".gitignore",
-    "changes.md",
     "LICENSE",
     "README.md"
   ],

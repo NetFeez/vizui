@@ -1,3 +1,6 @@
+# Publish the compiled library to GitHub Pages under a version directory.
+# The source of truth for static files is dist/: tsc never emits build/.
+# npm publish is intentionally not performed here.
 name: Build and deploy page
 
 on:
@@ -5,64 +8,111 @@ on:
     tags:
       - 'v*'
       - 'v*-dev.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release directory to publish, for example v1.0.0'
+        required: true
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+
 jobs:
   build-and-deploy:
+    name: Build and publish dist/
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js
+      - name: Setup Node.js 24
         uses: actions/setup-node@v6
         with:
           node-version: '24'
+          cache: npm
 
-      - name: config git
+      - name: Resolve release name
+        id: release
+        env:
+          EVENT_TAG: ${{ github.ref_name }}
+          DISPATCH_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG_NAME="$DISPATCH_TAG"
+          else
+            TAG_NAME="$EVENT_TAG"
+          fi
+
+          case "$TAG_NAME" in
+            ''|*/*|*..*) echo "::error::Invalid release name: $TAG_NAME"; exit 1 ;;
+          esac
+
+          echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Configure git
         run: |
           git config --global user.name "${{ github.actor }}"
-          git config --global user.email "${{ github.actor }}@users.noreply.github.com"
+          git config --global user.email "${{ github.actor }}@users/noreply.github.com"
 
-      - name: Install and Build
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Install depflow dependencies
+        run: npx dep install
+
+      - name: Report toolchain
         run: |
-          npm install
-          npm run build
+          node --version
+          npm --version
+          npx tsc --version
+          npm ls depflow --depth=0
 
-      - name: Manual Deploy to gh-pages
+      - name: Build
+        run: npm run build
+
+      - name: Verify build output
+        run: test -f dist/index.js
+
+      - name: Stage dist
+        id: stage
+        env:
+          STAGE_DIR: ${{ runner.temp }}/vizui-pages
         run: |
-          TAG_NAME=${{ github.ref_name }}
-          
-          mkdir ../temp/build -p
-          cp -r build/* ../temp/build/
-          rm -rf * .github
+          mkdir -p "$STAGE_DIR"
+          cp -R dist/. "$STAGE_DIR/"
+          echo "dir=$STAGE_DIR" >> "$GITHUB_OUTPUT"
 
-          git fetch origin gh-pages || echo "Rama nueva"
+      - name: Publish to gh-pages
+        env:
+          TAG_NAME: ${{ steps.release.outputs.tag }}
+          STAGE_DIR: ${{ steps.stage.outputs.dir }}
+        run: |
+          git fetch origin gh-pages || echo "gh-pages does not exist yet"
           if git checkout gh-pages; then
-            git clean -fdx 
-            rm -rf "$TAG_NAME"
+            git clean -fdx
           else
             git checkout --orphan gh-pages
-            rm -rf *
           fi
-          
-          mkdir -p "$TAG_NAME"
 
-          cp -r ../temp/build/* "$TAG_NAME/"
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+
+          mkdir -p "$TAG_NAME"
+          cp -R "$STAGE_DIR"/. "$TAG_NAME/"
           touch .nojekyll
 
-          echo before --------------------------------
-          ls -l
-          echo ---------------------------------------
-
-          git add .
+          git add -A -f .
           if git diff --cached --quiet; then
-             echo "No hay cambios detectados en los archivos. Saltando commit."
+            echo "No changes for $TAG_NAME; skipping commit."
           else
-             git commit -m "deploy: update version $TAG_NAME"
-             git push origin gh-pages --force
+            git commit -m "deploy: update version $TAG_NAME"
+            git push origin gh-pages --force
           fi
