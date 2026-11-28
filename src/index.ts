@@ -38,4 +38,13 @@ export { NetworkError } from './network/http-client/NetworkError.js';
 export { Socket } from './network/Socket.js';
 
 export { Utilities } from './support/Utilities.js';
+
+export { default as PWA, PWA as Pwa } from './pwa/client/PWA.js';
+export { default as Channel } from './pwa/shared/Channel.js';
+export { default as EventApi } from './pwa/shared/EventApi.js';
+export { default as PwaError } from './pwa/shared/PwaError.js';
+export { default as Manifest } from './pwa/shared/Manifest.js';
+export { default as Protocol } from './pwa/protocol/Protocol.js';
+export { default as RequestApi } from './pwa/shared/RequestApi.js';
+
 export * from './jsx-runtime.js';

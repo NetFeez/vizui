@@ -21,7 +21,7 @@ export class Config {
      * @param base - The raw base path.
      * @returns The normalized base path.
      */
-    protected static normalizeBase(base: string = ''): string {
+    public static normalizeBase(base: string = ''): string {
         if (!base) return '';
         const normalized = base.startsWith('/') ? base : `/${base}`;
         return normalized.length > 1 && normalized.endsWith('/')
