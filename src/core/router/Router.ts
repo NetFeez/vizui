@@ -203,10 +203,11 @@ export class Router extends Events<Router.EventMap> {
      * Registers a layout covering every nested path of its template.
      * @param template - The url template of the layout.
      * @param content - The layout component, or a factory producing it.
+     * @param options - The layout options, including paths excluded from it.
      * @returns The registered layout.
      */
-    public layout(template: string, content: _LayoutRule.Content): _LayoutRule {
-        const route = new _LayoutRule(this.prefix(template), content);
+    public layout(template: string, content: _LayoutRule.Content, options: _LayoutRule.Options = {}): _LayoutRule {
+        const route = new _LayoutRule(this.prefix(template), content, new _Pipeline(), options);
         this.vLayoutManager.register(route);
         return route;
     }
@@ -406,7 +407,8 @@ export class Router extends Events<Router.EventMap> {
         state.renderer = state.renderer ?? this.renderer;
         const rule = this.find(path);
         try {
-            const target = await this.vLayoutManager.sync(path, anchor, this.rendererFor(state), this.vOutlet);
+            const layouts = rule instanceof _ShowRule ? rule.layouts : null;
+            const target = await this.vLayoutManager.sync(path, anchor, this.rendererFor(state), this.vOutlet, layouts);
             if (!rule) {
                 await this.handleNotFound(entry, state, target);
                 tracker?.markRouted();
